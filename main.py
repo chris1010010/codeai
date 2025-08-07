@@ -61,25 +61,44 @@ def main():
         types.Content(role="user", parts=[types.Part(text=prompt)]),
     ]
 
-    response = client.models.generate_content(
-            model='gemini-2.0-flash-001', 
-            contents=messages,
-            config=types.GenerateContentConfig(
-                tools=[available_functions], 
-                system_instruction=system_prompt
-            ),
-        )
-    print(response.text)
+    try:
+        count = 0
+        while(count < 20):
+            count += 1
+
+            response = client.models.generate_content(
+                    model='gemini-2.0-flash-001', 
+                    contents=messages,
+                    config=types.GenerateContentConfig(
+                        tools=[available_functions], 
+                        system_instruction=system_prompt
+                    ),
+                )
+            
+            for candidate in response.candidates:
+                messages.append(candidate.content)
+
+            if response.function_calls != None:
+                for call in response.function_calls:
+                    print(f"Calling function: {call.name}({call.args})")
+                    res = call_function(call, verbose)
+                    if len(res.parts) == 0 or res.parts[0].function_response == None or res.parts[0].function_response.response == None:
+                        raise Exception("Error: No function responese")
+                    elif verbose:
+                        print(f"-> {res.parts[0].function_response.response}")
+                    
+                    messages.append(
+                        types.Content(role="tool", parts=res.parts),
+                    )
+            
+            if response.text != None and (response.function_calls == None or len(response.function_calls) == 0):
+                print(response.text)
+                break
 
 
-    for call in response.function_calls:
-        print(f"Calling function: {call.name}({call.args})")
-        res = call_function(call, verbose)
-        if len(res.parts) == 0 or res.parts[0].function_response == None or res.parts[0].function_response.response == None:
-            raise Exception("Error: No function responese")
-        elif verbose:
-            print(f"-> {res.parts[0].function_response.response}")
-        
+
+    except Exception as e:
+        print(f"Error: {e}")        
 
     if verbose:
         print(f"Prompt tokens: {response.usage_metadata.prompt_token_count}")
